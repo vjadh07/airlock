@@ -197,3 +197,29 @@ Three staged packages covering all paths:
 - A clean popular package. Shows ALLOW clearing fast.
 
 Money-shot: try to install the malicious one, watch Airlock investigate across sources, open the install script, catch the payload, and block it with a plain reason. Then install the clean one and watch it clear. Close the pitch with the bench numbers.
+
+## Council revisions (v3 — path to a finished, honest product)
+
+These decisions come from a three-agent strategy review after Step 2 and override the earlier text where they conflict. They exist to protect two things: an honest eval and a demoable money-shot.
+
+Eval honesty (the load-bearing change):
+- OSV is label leakage. OSV's malware feed is populated from the DataDog dataset, and GuardDog curated that dataset. So OSV recall on DataDog and a GuardDog-on-DataDog baseline are both circular. Rule: exclude OSV from the reported detection path; the headline recall must come from our own behavioral/metadata signals (OSV stays as a production corroborating signal, optionally shown as a second "with OSV" column). Enforce this split in the bench harness.
+- DataDog malicious samples are unpublished from npm, so live-fetch tools 404 on them. Therefore behavioral tools must accept a LOCAL tarball/dir, not only (pkg, version). `fetch_tarball` downloads + safe-extracts to a local dir; `inspect_install_scripts` and `scan_contents` operate on that local dir/tarball. This lets the eval inspect the DataDog encrypted zips directly (password `infected`, isolated, never executed).
+- Do not run the Step 5 eval before Step 3 behavioral tools exist — until then there is no non-leaky detection to measure.
+- Methodology: split dev/test, tune only on dev, evaluate test once; dedupe DataDog by campaign and stratify by attack type; prefer malicious samples dated after the Jan 2026 cutoff; keep a small (~30-50) held-out set of independent (non-DataDog) provenance for the real GuardDog comparison. Treat GuardDog-on-DataDog as a sanity floor, not a win.
+- FPR presentation: report FPR separately at the BLOCK threshold vs the FLAG threshold, always with a Wilson 95% CI and N, broken down per category (pure-JS / native-build / legit-install-script), naming the hard negatives cleared (esbuild, sharp, puppeteer, husky, ...). Add a signal-ablation table proving our own signals (not OSV) carry recall.
+- Grow the corpora: benign 200-500 incl. ~50-75 hard negatives; expand the typosquat seed list well beyond the current ~35.
+
+Scoring/decision:
+- Hard-rule BLOCKs are conjunctions, never single signals. "has a postinstall" is not a block; "postinstall + fetches a remote resource + writes/execs it + brand-new package with ~0 downloads" is. Reserve auto-BLOCK for unambiguous combinations; route everything else to FLAG for the LLM to adjudicate.
+- Replace the tuned `confidence` float with a transparent ordinal (low/medium/high) derived from signal coverage.
+
+Orchestration (answering "should multiple agents build/run this?"):
+- Runtime: keep ONE low-temperature deterministic-first orchestrator. Fetch the always-on mandatory signals concurrently with `asyncio.gather` (the real latency win, fully deterministic, no extra models). Add exactly one evidence-gated specialist sub-agent — a deep script-auditor that fires only when `scan_contents` flags obfuscation, has its own iteration/token cap, and returns a Signal (evidence), not a verdict. No agent swarm, no LLM-as-judge voting — those reintroduce the model into the block decision and inflate FPR/latency/cost.
+- Build-time: parallel agents are useful for independent leaf signal tools against the frozen Signal contract, and a review council is worth it on security-/decision-critical code (safe tarball extraction, hard rules, scoring rubric). The integration spine and the measure-and-tune milestone stay sequential TDD.
+
+Scope + sequencing:
+- Remaining order: Step 3 (behavioral) -> Step 4 (scoring + conjunctive hard rules) -> Step 5 (bench, OSV-excluded) -> emit structured trace events -> Step 6 (reasoning) -> Step 8 (dashboard) -> Step 9 (history/polish + stage demo + record video).
+- Cut/simplify: full matched-split GuardDog benchmark -> directional sanity check only; SQLite history -> stretch; provider/Groq swap -> keep the seam, ship only Claude; scorecard/repo -> low-weight context signals that degrade invisibly and never gate the demo.
+- Invest disproportionately in the deliverables a stranger actually experiences: the three staged demo packages, the ~40s recorded money-shot, the explanation prose (it must cite the specific evidence line, and explain benign-but-scary behavior with equal specificity), and the live trace UX (show the agent branching, not a wall of JSON).
+- Definition of done for v1: behavioral tools + conjunctive scoring produce a real verdict; bench reports precision/recall/F1 with OSV excluded, plus BLOCK-threshold FPR with CI on a >=200 benign set incl. named hard negatives; a real agentic branch is visible in an SSE trace; a Next.js dashboard a stranger can read; three staged demo packages; a recorded money-shot ending on the numbers.
