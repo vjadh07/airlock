@@ -13,12 +13,34 @@ from typing import Awaitable, Callable, Optional
 
 from cache import Cache
 from signals.base import Signal
+from signals.downloads import downloads
+from signals.osv import osv
 from signals.registry import registry
+from signals.typosquat import typosquat
 from verdict import Verdict, build_stub_verdict
 
-# name -> async tool(pkg, version) -> Signal. Only registry exists so far.
+# name -> async tool(pkg, version) -> Signal.
 Tool = Callable[[str, str], Awaitable[Signal]]
-DEFAULT_TOOLS: dict[str, Tool] = {"registry_metadata": registry}
+
+
+# Some tools only need the name; wrap them to the uniform (pkg, version) shape so
+# the bare loop can run them side by side. The repo and scorecard tools chain off
+# the registry's resolved repository URL, so they are driven by the agentic
+# orchestrator (a later step), not this flat default set.
+async def _downloads(pkg: str, version: str) -> Signal:
+    return await downloads(pkg)
+
+
+async def _typosquat(pkg: str, version: str) -> Signal:
+    return await typosquat(pkg)
+
+
+DEFAULT_TOOLS: dict[str, Tool] = {
+    "registry_metadata": registry,
+    "downloads": _downloads,
+    "osv_advisories": osv,
+    "typosquat": _typosquat,
+}
 
 
 async def investigate(

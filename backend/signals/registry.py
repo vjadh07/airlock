@@ -11,12 +11,10 @@ from __future__ import annotations
 import time
 from typing import Any
 
-import httpx
-
 from signals.base import Signal
+from signals.http import fetch
 
 REGISTRY_BASE = "https://registry.npmjs.org"
-TIMEOUT_SECONDS = 10.0
 
 
 def _normalize_repository_url(repository: Any) -> str | None:
@@ -47,10 +45,9 @@ async def registry(pkg: str, version: str) -> Signal:
     url = f"{REGISTRY_BASE}/{pkg}"
 
     try:
-        async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS) as client:
-            response = await client.get(url)
-            response.raise_for_status()
-            doc = response.json()
+        response = await fetch("GET", url)
+        response.raise_for_status()
+        doc = response.json()
     except Exception as exc:  # network error, bad status, bad JSON
         latency_ms = int((time.perf_counter() - started) * 1000)
         return Signal(

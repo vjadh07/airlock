@@ -12,3 +12,7 @@ from pathlib import Path
 BACKEND_DIR = Path(__file__).resolve().parent
 
 CACHE_DIR = Path(os.environ.get("AIRLOCK_CACHE_DIR", BACKEND_DIR / "cache_data"))
+
+# Optional. GitHub's unauthenticated API allows only 60 requests/hour; a token
+# raises that to 5000. The repo and scorecard tools use it when present.
+GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN")
