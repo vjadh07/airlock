@@ -1,10 +1,16 @@
 """Airlock FastAPI app.
 
-Step 1 exposes only a health check. The investigation endpoint and the live SSE
-trace are added in later steps, once the deterministic core and scoring exist.
+Exposes a health check and a simple investigate endpoint that runs the loop and
+returns the current (stub) verdict, so the backend is visible from a browser via
+the auto-generated docs at /docs. The live SSE trace (Step 7) and the polished
+dashboard (Step 8) come later; this is just a viewport onto what already works.
 """
 
 from fastapi import FastAPI
+
+from agent.loop import investigate
+from cache import Cache
+from config import CACHE_DIR
 
 app = FastAPI(title="Airlock", version="0.1.0")
 
@@ -12,3 +18,15 @@ app = FastAPI(title="Airlock", version="0.1.0")
 @app.get("/health")
 def health():
     return {"status": "ok", "service": "airlock"}
+
+
+@app.get("/investigate")
+async def investigate_endpoint(package: str, version: str, ecosystem: str = "npm"):
+    """Investigate one package and return its verdict as JSON.
+
+    Try it interactively at /docs. Note: scoring is not wired up yet, so the
+    decision is currently a stub -- the value here is watching real signals get
+    collected end to end.
+    """
+    verdict = await investigate(ecosystem, package, version, cache=Cache(CACHE_DIR))
+    return verdict.to_dict()
