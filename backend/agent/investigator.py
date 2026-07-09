@@ -55,10 +55,12 @@ async def investigate_agentic(
     messages: list[dict] = [
         {"role": "user", "content": f"Investigate {pkg}@{version} on {ecosystem}."}
     ]
+    last_text = ""
     try:
         for _ in range(max_iters):
             resp = await llm.decide(SYSTEM_PROMPT, messages, TOOL_SCHEMAS)
             if resp.text:
+                last_text = resp.text
                 collector.emit("agent_thought", text=resp.text)
             if not resp.tool_calls:
                 break
@@ -77,6 +79,7 @@ async def investigate_agentic(
             await do_tool(name)
 
     verdict = build_verdict(ecosystem, pkg, version, list(signals.values()))
+    verdict.report = last_text  # the model narrates; it never decides
     _cleanup(context)
     collector.emit("verdict", decision=verdict.decision, confidence=verdict.confidence,
                    reasoning=verdict.reasoning)

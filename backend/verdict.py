@@ -22,6 +22,7 @@ class Verdict:
     evidence: list[dict[str, Any]] = field(default_factory=list)
     reasoning: str = ""
     recommended_action: str = ""
+    report: str = ""  # the agent's plain-English incident narration (explanation only)
     decided_by: str = "stub"  # rule | agent | stub
 
     def to_dict(self) -> dict[str, Any]:

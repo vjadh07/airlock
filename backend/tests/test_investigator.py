@@ -42,6 +42,24 @@ async def test_agent_investigation_reaches_a_deterministic_verdict(httpx_mock):
     assert "tool_started" in kinds and "verdict" in kinds
 
 
+async def test_agent_report_captures_final_narration(httpx_mock):
+    fake = FakeLLM(script=[
+        LLMResponse(text="fetching the tarball", tool_calls=[ToolCall(id="1", name="fetch_tarball", input={})]),
+        LLMResponse(text="Incident: the postinstall decodes a base64 blob that curls a script and pipes it to sh.", tool_calls=[]),
+    ])
+    reg = {"versions": {"1.0.0": {"dist": {"tarball": "https://registry.npmjs.org/evil/-/evil-1.0.0.tgz"}}}}
+    httpx_mock.add_response(url="https://registry.npmjs.org/evil", json=reg)  # fetch_tarball lookup
+    httpx_mock.add_response(url="https://registry.npmjs.org/evil/-/evil-1.0.0.tgz",
+        content=_tgz({"package/package.json": b'{"name":"evil","version":"1.0.0"}'}))
+    httpx_mock.add_response(url="https://registry.npmjs.org/evil", json=reg)  # registry_metadata backfill
+    httpx_mock.add_response(url="https://api.npmjs.org/downloads/range/last-month/evil", json={"downloads": []})
+    httpx_mock.add_response(url="https://api.osv.dev/v1/query", method="POST", json={})
+
+    verdict = await investigate_agentic("npm", "evil", "1.0.0", llm=fake)
+
+    assert "Incident:" in verdict.report
+
+
 async def test_agent_degrades_to_deterministic_on_llm_error(httpx_mock):
     class BoomLLM:
         async def decide(self, *a, **k):
