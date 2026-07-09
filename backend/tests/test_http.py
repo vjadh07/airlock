@@ -10,7 +10,7 @@ zero in tests to keep them fast.
 import httpx
 import pytest
 
-from signals.http import fetch
+from signals.http import DownloadTooLarge, download_capped, fetch
 
 
 async def test_retries_once_on_a_5xx_then_succeeds(httpx_mock):
@@ -48,3 +48,30 @@ async def test_does_not_retry_a_4xx(httpx_mock):
     response = await fetch("GET", "https://example.test/x", backoff=0)
 
     assert response.status_code == 404
+
+
+async def test_download_capped_returns_the_body_when_under_cap(httpx_mock):
+    httpx_mock.add_response(url="https://example.test/f.tgz", content=b"hello world")
+
+    body = await download_capped("https://example.test/f.tgz", max_bytes=1000, backoff=0)
+
+    assert body == b"hello world"
+
+
+async def test_download_capped_rejects_a_body_over_cap(httpx_mock):
+    httpx_mock.add_response(url="https://example.test/big.tgz", content=b"x" * 5000)
+
+    with pytest.raises(DownloadTooLarge):
+        await download_capped("https://example.test/big.tgz", max_bytes=1000, backoff=0)
+
+
+async def test_download_capped_rejects_an_oversized_content_length(httpx_mock):
+    # An honest but huge Content-Length must be refused before streaming bytes.
+    httpx_mock.add_response(
+        url="https://example.test/huge.tgz",
+        content=b"x" * 10,
+        headers={"Content-Length": "999999999"},
+    )
+
+    with pytest.raises(DownloadTooLarge):
+        await download_capped("https://example.test/huge.tgz", max_bytes=1000, backoff=0)

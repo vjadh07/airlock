@@ -19,6 +19,10 @@ DEFAULT_RETRIES = 1
 DEFAULT_BACKOFF = 0.5
 
 
+class DownloadTooLarge(Exception):
+    """Raised when a download exceeds its byte budget (declared or streamed)."""
+
+
 async def fetch(
     method: str,
     url: str,
@@ -58,3 +62,55 @@ async def fetch(
 
     # Unreachable: the loop either returns, retries, or raises.
     raise last_exc if last_exc else RuntimeError("fetch exhausted without a result")
+
+
+async def download_capped(
+    url: str,
+    max_bytes: int,
+    *,
+    timeout: float = DEFAULT_TIMEOUT,
+    retries: int = DEFAULT_RETRIES,
+    backoff: float = DEFAULT_BACKOFF,
+    follow_redirects: bool = False,
+) -> bytes:
+    """Stream a body into memory, refusing to exceed max_bytes.
+
+    Rejects up front on an oversized Content-Length, then enforces the budget
+    chunk-by-chunk so a lying or absent Content-Length cannot exhaust memory.
+    Keeps the same one-retry-on-transient-failure contract as `fetch`.
+    """
+    last_exc: httpx.RequestError | None = None
+
+    for attempt in range(retries + 1):
+        try:
+            async with httpx.AsyncClient(
+                timeout=timeout, follow_redirects=follow_redirects
+            ) as client:
+                async with client.stream("GET", url) as response:
+                    if response.status_code >= 500 and attempt < retries:
+                        await asyncio.sleep(backoff * (attempt + 1))
+                        continue
+                    response.raise_for_status()
+
+                    declared = response.headers.get("Content-Length")
+                    if declared is not None and declared.isdigit() and int(declared) > max_bytes:
+                        raise DownloadTooLarge(
+                            f"Content-Length {declared} exceeds cap {max_bytes}"
+                        )
+
+                    chunks: list[bytes] = []
+                    total = 0
+                    async for chunk in response.aiter_bytes():
+                        total += len(chunk)
+                        if total > max_bytes:
+                            raise DownloadTooLarge(f"body exceeded cap {max_bytes} bytes")
+                        chunks.append(chunk)
+                    return b"".join(chunks)
+        except httpx.RequestError as exc:
+            last_exc = exc
+            if attempt < retries:
+                await asyncio.sleep(backoff * (attempt + 1))
+                continue
+            raise
+
+    raise last_exc if last_exc else RuntimeError("download exhausted without a result")
