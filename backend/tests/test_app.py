@@ -37,6 +37,7 @@ def test_investigate_endpoint_returns_a_verdict(monkeypatch):
             decided_by="stub",
         )
 
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.setattr("app.investigate", fake_investigate)
 
     response = client.get("/investigate", params={"package": "left-pad", "version": "1.3.0"})
@@ -48,3 +49,21 @@ def test_investigate_endpoint_returns_a_verdict(monkeypatch):
     assert body["ecosystem"] == "npm"
     assert body["decision"] in ("ALLOW", "FLAG", "BLOCK")
     assert isinstance(body["evidence"], list)
+
+
+def test_investigate_uses_deterministic_path_without_api_key(monkeypatch):
+    # With no ANTHROPIC_API_KEY, the endpoint uses the deterministic loop, not
+    # the agent -- so it works (and stays offline) without a model.
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+
+    async def fake_investigate(ecosystem, package, version, cache=None):
+        from verdict import Verdict
+
+        return Verdict(package=package, version=version, ecosystem=ecosystem,
+                       decision="ALLOW", confidence="high", evidence=[], decided_by="rule")
+
+    monkeypatch.setattr("app.investigate", fake_investigate)
+
+    r = client.get("/investigate", params={"package": "left-pad", "version": "1.3.0"})
+    assert r.status_code == 200
+    assert r.json()["decision"] == "ALLOW"

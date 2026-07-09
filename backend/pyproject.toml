@@ -15,6 +15,11 @@ dev = [
     "pytest-asyncio>=0.24",
     "pytest-httpx>=0.32",
 ]
+# The real LLM path only. Install with `uv sync --group llm` for the live demo;
+# tests never import it, so the default env stays lean and offline.
+llm = [
+    "anthropic>=0.40",
+]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

@@ -10,9 +10,11 @@ from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 
 from agent.loop import investigate
+from agent.investigator import investigate_agentic
 from cache import Cache
 from config import CACHE_DIR
 from dashboard import INDEX_HTML
+from llm import get_llm
 
 app = FastAPI(title="Airlock", version="0.1.0")
 
@@ -32,9 +34,15 @@ def health():
 async def investigate_endpoint(package: str, version: str, ecosystem: str = "npm"):
     """Investigate one package and return its verdict as JSON.
 
-    Try it interactively at /docs. Returns a real deterministic ALLOW / FLAG /
-    BLOCK verdict from the rules + scoring layer (no model in the decision path).
-    The agentic reasoning and live trace arrive in later steps.
+    Try it interactively at /docs. When an Anthropic key is configured, the agent
+    investigates (choosing which tools to run and how deep to dig); otherwise the
+    deterministic loop runs. Either way the BLOCK/ALLOW/FLAG decision is made by
+    the rules layer, never the model.
     """
-    verdict = await investigate(ecosystem, package, version, cache=Cache(CACHE_DIR))
+    cache = Cache(CACHE_DIR)
+    llm = get_llm()
+    if llm is not None:
+        verdict = await investigate_agentic(ecosystem, package, version, llm=llm, cache=cache)
+    else:
+        verdict = await investigate(ecosystem, package, version, cache=cache)
     return verdict.to_dict()
