@@ -24,9 +24,9 @@ def health():
 async def investigate_endpoint(package: str, version: str, ecosystem: str = "npm"):
     """Investigate one package and return its verdict as JSON.
 
-    Try it interactively at /docs. Note: scoring is not wired up yet, so the
-    decision is currently a stub -- the value here is watching real signals get
-    collected end to end.
+    Try it interactively at /docs. Returns a real deterministic ALLOW / FLAG /
+    BLOCK verdict from the rules + scoring layer (no model in the decision path).
+    The agentic reasoning and live trace arrive in later steps.
     """
     verdict = await investigate(ecosystem, package, version, cache=Cache(CACHE_DIR))
     return verdict.to_dict()

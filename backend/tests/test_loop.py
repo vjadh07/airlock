@@ -20,7 +20,7 @@ def _fake_signal():
     )
 
 
-async def test_investigate_returns_a_stub_verdict_with_evidence():
+async def test_investigate_returns_a_verdict_with_evidence():
     async def fake_registry(pkg, version):
         return _fake_signal()
 
@@ -32,7 +32,7 @@ async def test_investigate_returns_a_stub_verdict_with_evidence():
     assert verdict.version == "1.3.0"
     assert verdict.ecosystem == "npm"
     assert verdict.decision in ("ALLOW", "FLAG", "BLOCK")
-    assert verdict.decided_by == "stub"
+    assert verdict.decided_by == "rule"
     assert len(verdict.evidence) == 1
     assert verdict.evidence[0]["signal"] == "registry_metadata"
 

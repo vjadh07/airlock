@@ -18,7 +18,7 @@ class Verdict:
     version: str
     ecosystem: str
     decision: str  # ALLOW | FLAG | BLOCK
-    confidence: float
+    confidence: str  # low | medium | high  (ordinal, derived from signal coverage)
     evidence: list[dict[str, Any]] = field(default_factory=list)
     reasoning: str = ""
     recommended_action: str = ""
@@ -45,20 +45,52 @@ def _summarize(value: Any) -> str:
     return str(value)
 
 
-def build_stub_verdict(ecosystem: str, pkg: str, version: str, signals: list) -> Verdict:
-    """Step 1 stub: collect evidence, do not judge risk yet.
+_RECOMMENDED_ACTION = {
+    "BLOCK": "Do not install. This package shows behavior consistent with malware.",
+    "FLAG": "Review before installing. Airlock found concerns worth a human look.",
+    "ALLOW": "No blocking concerns found by static inspection.",
+}
 
-    Scoring and hard rules arrive in step 4; until then every package comes back
-    as FLAG with decided_by = "stub" so it is obvious no real decision was made.
+
+def build_verdict(ecosystem: str, pkg: str, version: str, signals: list) -> Verdict:
+    """Turn collected signals into a deterministic ALLOW / FLAG / BLOCK verdict.
+
+    Hard rules run first (auto-BLOCK on unambiguous evidence); otherwise the risk
+    rubric decides FLAG vs ALLOW. No model is involved, so the result is fully
+    reproducible.
     """
+    # Import here to keep the verdict schema import-light and avoid cycles.
+    from scoring.rules import hard_block
+    from scoring.score import assess, confidence_level
+
+    # Only a dict value is usable by scoring; anything else (an error, or a
+    # malformed non-dict value) is treated as a missing signal so the layer
+    # degrades gracefully instead of raising.
+    values = {
+        s.name: (s.value if (s.error is None and isinstance(s.value, dict)) else None)
+        for s in signals
+    }
+
+    blocked = hard_block(values)
+    if blocked is not None:
+        reason, _ = blocked
+        decision, reasons = "BLOCK", [reason]
+        decided_by = "rule"
+    else:
+        decision, reasons = assess(values)
+        decided_by = "rule"
+
+    confidence = confidence_level(values, decided_by_hard_rule=blocked is not None)
+    reasoning = " ".join(reasons) if reasons else "No blocking or suspicious signals found."
+
     return Verdict(
         package=pkg,
         version=version,
         ecosystem=ecosystem,
-        decision="FLAG",
-        confidence=0.0,
+        decision=decision,
+        confidence=confidence,
         evidence=[evidence_from_signal(s) for s in signals],
-        reasoning="Stub verdict: signals collected, scoring layer not implemented yet.",
-        recommended_action="Review manually. Airlock scoring is not wired up yet.",
-        decided_by="stub",
+        reasoning=reasoning,
+        recommended_action=_RECOMMENDED_ACTION[decision],
+        decided_by=decided_by,
     )

@@ -17,7 +17,7 @@ from signals.downloads import downloads
 from signals.osv import osv
 from signals.registry import registry
 from signals.typosquat import typosquat
-from verdict import Verdict, build_stub_verdict
+from verdict import Verdict, build_verdict
 
 # name -> async tool(pkg, version) -> Signal.
 Tool = Callable[[str, str], Awaitable[Signal]]
@@ -62,7 +62,7 @@ async def investigate(
                 cache.set(ecosystem, pkg, version, name, asdict(signal))
         signals.append(signal)
 
-    return build_stub_verdict(ecosystem, pkg, version, signals)
+    return build_verdict(ecosystem, pkg, version, signals)
 
 
 def _from_cache(

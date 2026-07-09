@@ -24,7 +24,7 @@ def test_investigate_endpoint_returns_a_verdict(monkeypatch):
             version=version,
             ecosystem=ecosystem,
             decision="FLAG",
-            confidence=0.0,
+            confidence="low",
             evidence=[{"signal": "registry_metadata", "severity": "info",
                        "detail": "ok", "source": "npm_registry"}],
             decided_by="stub",
