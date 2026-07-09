@@ -20,6 +20,13 @@ def hard_block(values: dict[str, Optional[dict]]) -> Optional[tuple[str, str]]:
             "install_scripts",
         )
 
+    deob = values.get("deobfuscate")
+    if deob and deob.get("reveals_remote_code"):
+        return (
+            "A hidden (encoded) payload decodes to code that fetches and executes a remote resource.",
+            "deobfuscate",
+        )
+
     osv = values.get("osv_advisories")
     if osv and osv.get("malicious"):
         return ("Listed as known-malicious in the OSV database.", "osv_advisories")

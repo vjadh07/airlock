@@ -20,12 +20,14 @@ from signals.scorecard import scorecard
 from signals.fetch_tarball import fetch_tarball
 from signals.inspect_scripts import inspect_install_scripts
 from signals.scan_contents import scan_contents
+from signals.deobfuscate import deobfuscate
 
 # Signals that must run every investigation, so the model can never skip one
-# that would have caught malware.
+# that would have caught malware. deobfuscate comes after fetch_tarball so the
+# backfill order has package_root set by the time it runs.
 MANDATORY = (
     "registry_metadata", "downloads", "osv_advisories", "typosquat",
-    "fetch_tarball", "install_scripts", "scan_contents",
+    "fetch_tarball", "install_scripts", "scan_contents", "deobfuscate",
 )
 
 TOOL_SCHEMAS = [
@@ -38,6 +40,7 @@ TOOL_SCHEMAS = [
     {"name": "fetch_tarball", "description": "Download and safely extract the package to inspect its files. Run before install_scripts/scan_contents.", "input_schema": {"type": "object", "properties": {}}},
     {"name": "install_scripts", "description": "Inspect pre/install/postinstall hooks for fetch-and-execute behavior. Run fetch_tarball first.", "input_schema": {"type": "object", "properties": {}}},
     {"name": "scan_contents", "description": "Static heuristics over the package files: network, obfuscation, credential access. Run fetch_tarball first.", "input_schema": {"type": "object", "properties": {}}},
+    {"name": "deobfuscate", "description": "Decode hidden payloads (base64/hex/char-code) in the package files and check whether the decoded code fetches and executes remote content. Run fetch_tarball first.", "input_schema": {"type": "object", "properties": {}}},
 ]
 
 
@@ -74,4 +77,7 @@ async def run_tool(name: str, pkg: str, version: str, context: dict) -> Signal:
     if name == "scan_contents":
         root = context.get("package_root")
         return await scan_contents(root) if root else _no_tarball("scan_contents")
+    if name == "deobfuscate":
+        root = context.get("package_root")
+        return await deobfuscate(root) if root else _no_tarball("deobfuscate")
     return Signal(name=name, source="agent", value=None, error=f"unknown tool: {name}")
