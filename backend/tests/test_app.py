@@ -13,6 +13,13 @@ def test_health_returns_ok():
     assert response.json() == {"status": "ok", "service": "airlock"}
 
 
+def test_index_serves_the_viewport_page():
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "text/html" in response.headers["content-type"]
+    assert "Airlock" in response.text
+
+
 def test_investigate_endpoint_returns_a_verdict(monkeypatch):
     # The endpoint just exposes the existing loop over HTTP so a browser can see
     # a real investigation. The loop is stubbed here so the test stays offline.

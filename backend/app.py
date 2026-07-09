@@ -7,12 +7,20 @@ dashboard (Step 8) come later; this is just a viewport onto what already works.
 """
 
 from fastapi import FastAPI
+from fastapi.responses import HTMLResponse
 
 from agent.loop import investigate
 from cache import Cache
 from config import CACHE_DIR
+from dashboard import INDEX_HTML
 
 app = FastAPI(title="Airlock", version="0.1.0")
+
+
+@app.get("/", response_class=HTMLResponse)
+def index():
+    """A minimal visual viewport: type a package, see a real verdict render."""
+    return INDEX_HTML
 
 
 @app.get("/health")
