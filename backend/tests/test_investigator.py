@@ -60,6 +60,52 @@ async def test_agent_report_captures_final_narration(httpx_mock):
     assert "Incident:" in verdict.report
 
 
+async def test_zero_day_obfuscated_package_is_blocked(httpx_mock):
+    from tests.fixtures.build_malware import build_obfuscated_malware_tgz
+
+    tgz = build_obfuscated_malware_tgz("chalk-utils", "1.0.0")
+    registry = {
+        "versions": {
+            "1.0.0": {
+                "dist": {
+                    "tarball": "https://registry.npmjs.org/chalk-utils/-/chalk-utils-1.0.0.tgz"
+                }
+            }
+        }
+    }
+    fake = FakeLLM(script=[
+        LLMResponse(
+            text="brand-new package with an install hook, opening it up",
+            tool_calls=[ToolCall(id="1", name="fetch_tarball", input={})],
+        ),
+        LLMResponse(
+            text="the hook runs a local script, decoding it",
+            tool_calls=[ToolCall(id="2", name="deobfuscate", input={})],
+        ),
+        LLMResponse(
+            text="decoded payload curls a remote script and pipes to sh: malware",
+            tool_calls=[],
+        ),
+    ])
+    httpx_mock.add_response(url="https://registry.npmjs.org/chalk-utils", json=registry)
+    httpx_mock.add_response(
+        url="https://registry.npmjs.org/chalk-utils/-/chalk-utils-1.0.0.tgz",
+        content=tgz,
+    )
+    httpx_mock.add_response(url="https://registry.npmjs.org/chalk-utils", json=registry)
+    httpx_mock.add_response(
+        url="https://api.npmjs.org/downloads/range/last-month/chalk-utils",
+        json={"downloads": []},
+    )
+    httpx_mock.add_response(url="https://api.osv.dev/v1/query", method="POST", json={})
+
+    verdict = await investigate_agentic("npm", "chalk-utils", "1.0.0", llm=fake)
+
+    assert verdict.decision == "BLOCK"
+    assert verdict.decided_by == "rule"
+    assert any(evidence["signal"] == "deobfuscate" for evidence in verdict.evidence)
+
+
 async def test_agent_degrades_to_deterministic_on_llm_error(httpx_mock):
     class BoomLLM:
         async def decide(self, *a, **k):
