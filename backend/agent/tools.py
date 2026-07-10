@@ -21,6 +21,7 @@ from signals.fetch_tarball import fetch_tarball
 from signals.inspect_scripts import inspect_install_scripts
 from signals.scan_contents import scan_contents
 from signals.deobfuscate import deobfuscate
+from demo_samples import demo_tool
 
 # Signals that must run every investigation, so the model can never skip one
 # that would have caught malware. deobfuscate comes after fetch_tarball so the
@@ -50,6 +51,12 @@ def _no_tarball(name: str) -> Signal:
 
 
 async def run_tool(name: str, pkg: str, version: str, context: dict) -> Signal:
+    # Built-in demo samples are served locally (no network) so the companion can
+    # show a real catch offline. Returns None for anything that is not a sample.
+    demo = await demo_tool(name, pkg, version, context)
+    if demo is not None:
+        return demo
+
     if name == "registry_metadata":
         sig = await registry(pkg, version)
         if sig.value:

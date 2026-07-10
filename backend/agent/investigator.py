@@ -43,10 +43,14 @@ async def investigate_agentic(
 
     async def do_tool(name: str) -> Signal:
         collector.emit("tool_started", name=name)
-        sig = _from_cache(cache, ecosystem, pkg, version, name)
+        # fetch_tarball is never cached: its value points at a per-run temp dir
+        # and it sets context["package_root"] only while running, so a cache hit
+        # would leave the behavioral tools with nowhere to look.
+        cacheable = cache is not None and name != "fetch_tarball"
+        sig = _from_cache(cache, ecosystem, pkg, version, name) if cacheable else None
         if sig is None:
             sig = await run_tool(name, pkg, version, context)
-            if cache is not None and sig.error is None:
+            if cacheable and sig.error is None:
                 cache.set(ecosystem, pkg, version, name, asdict(sig))
         signals[name] = sig
         collector.emit("tool_result", name=name, error=sig.error, summary=_summarize(sig))

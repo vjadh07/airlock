@@ -95,6 +95,15 @@ OVERLAY_HTML = """<!doctype html>
   }
   .go-row button:disabled{ opacity:.5; cursor:default; }
 
+  .chips{ display:flex; gap:7px; flex-wrap:wrap; padding:0 14px 10px; -webkit-app-region:no-drag; }
+  .chip{
+    background:#ffffff0e; border:1px solid #ffffff1f; color:var(--muted);
+    border-radius:18px; padding:5px 11px; font-size:11.5px; cursor:pointer;
+  }
+  .chip:hover{ color:var(--text); border-color:var(--accent); }
+  .chip.danger{ color:#ff9a96; border-color:#ff5d5733; }
+  .chip.danger:hover{ border-color:var(--block); color:#ffb3af; }
+
   .steps{ list-style:none; margin:0; padding:2px 10px 10px; max-height:186px; overflow:auto; }
   .steps::-webkit-scrollbar{ width:8px; } .steps::-webkit-scrollbar-thumb{ background:#ffffff1f; border-radius:8px; }
   .step{ display:flex; gap:9px; align-items:flex-start; padding:7px 8px; border-radius:10px; border:1px solid transparent; animation:pop .22s ease; }
@@ -192,6 +201,10 @@ OVERLAY_HTML = """<!doctype html>
       <input class="ver" id="ver" placeholder="version" autocomplete="off" />
       <button id="go">Go</button>
     </div>
+    <div class="chips">
+      <button class="chip" data-p="left-pad" data-v="1.3.0">left-pad (safe)</button>
+      <button class="chip danger" data-p="chalk-themes" data-v="1.0.0">chalk-themes (malware demo)</button>
+    </div>
 
     <ul class="steps" id="steps"></ul>
 
@@ -281,6 +294,8 @@ function investigate(pkg,ver){
 $('go').addEventListener('click',()=>investigate($('pkg').value.trim(),$('ver').value.trim()));
 $('ver').addEventListener('keydown',e=>{ if(e.key==='Enter') investigate($('pkg').value.trim(),$('ver').value.trim()); });
 $('pkg').addEventListener('keydown',e=>{ if(e.key==='Enter') investigate($('pkg').value.trim(),$('ver').value.trim()); });
+document.querySelectorAll('.chip').forEach(c=>c.addEventListener('click',()=>{
+  $('pkg').value=c.dataset.p; $('ver').value=c.dataset.v; investigate(c.dataset.p,c.dataset.v); }));
 
 // Desktop bridge (present only inside the Electron companion). Feature-detected
 // so the same page still works in a plain browser.
