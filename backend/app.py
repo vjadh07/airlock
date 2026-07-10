@@ -16,8 +16,8 @@ from agent.loop import investigate
 from agent.investigator import investigate_agentic
 from cache import Cache
 from config import CACHE_DIR
-from dashboard import INDEX_HTML
 from llm import NoLLM, get_llm
+from sargeant_air import AIR_HTML
 from tracing import TraceEvent, TraceCollector
 
 app = FastAPI(title="Airlock", version="0.1.0")
@@ -30,8 +30,8 @@ def _sse(kind: str, data: dict) -> str:
 
 @app.get("/", response_class=HTMLResponse)
 def index():
-    """A minimal visual viewport: type a package, see a real verdict render."""
-    return INDEX_HTML
+    """Sargeant Air: the live investigation UI, narrating over the SSE stream."""
+    return AIR_HTML
 
 
 @app.get("/health")
@@ -79,7 +79,8 @@ async def investigate_stream(package: str, version: str, ecosystem: str = "npm")
             try:
                 await investigate_agentic(ecosystem, package, version, llm=llm, cache=cache, collector=collector)
             except Exception as exc:  # surface a failure to the client instead of hanging
-                collector.emit("error", message=str(exc))
+                # not "error": EventSource reserves that name for connection errors.
+                collector.emit("agent_error", message=str(exc))
             finally:
                 queue.put_nowait(done)
 
