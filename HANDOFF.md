@@ -87,17 +87,24 @@ PYTHONPATH=/Users/virajjadhav/airlock/backend python scratchpad/demo_agent.py
 - Scoring only reads a signal's `value` when `error is None and isinstance(value, dict)`. Otherwise it treats it as missing and degrades gracefully.
 - Stable signal names used by scoring: `registry_metadata`, `downloads`, `osv_advisories`, `typosquat`, `repo_metadata`, `scorecard`, `tarball`, `install_scripts`, `scan_contents`, and (Phase 2) `deobfuscate`.
 
-## Current state (2026-07-09, Phase 3 complete)
+## Current state (2026-07-10, Phases 1-5 substantially done)
 
-- **Phase 1 (agent brain) is DONE and committed on `main`.** The ReAct loop works with `FakeLLM` offline and `AnthropicLLM` when a key is set.
-- Behavioral chain is wired into the agent: `fetch_tarball -> install_scripts -> scan_contents -> deobfuscate` all run inside `investigate_agentic`. The deterministic `agent/loop.py` path does metadata only.
-- **Phase 2 is DONE** (Codex did Task 4, verified green + demo runs). Full plan: `docs/superpowers/plans/2026-07-09-airlock-phase2-deobfuscate.md`.
-- **Phase 3 (SSE streaming) is DONE and verified live.** `TraceCollector` now takes an `on_emit` callback (`backend/tracing.py`). `NoLLM` added to `llm.py` (a no-op client so the stream still runs every mandatory signal without an API key). New endpoint `GET /investigate/stream` in `app.py` streams each trace event as Server-Sent Events (`event: <kind>` + `data: <json>`), ending with `event: verdict` then `event: done`. Verified against a live uvicorn server on real npm data (left-pad -> ALLOW, full tool trace streamed). Commits `2722e08`, `517b2a3`.
-- Test baseline: **124 passed** (`cd backend && uv run pytest -q`).
-- One unrelated unstaged change remains: `M backend/uv.lock` (harmless).
+- **Phase 1 (agent brain): DONE.** ReAct loop, `FakeLLM` offline / `AnthropicLLM` with a key. The iron rule holds (`build_verdict` decides, `decided_by="rule"`).
+- **Phase 2 (deobfuscate + zero-day catch): DONE.** Behavioral chain `fetch_tarball -> install_scripts -> scan_contents -> deobfuscate` runs inside `investigate_agentic`.
+- **Phase 3 (SSE streaming): DONE, verified live.** `TraceCollector(on_emit=...)`; `NoLLM` no-op client so the stream runs every mandatory signal without a key; `GET /investigate/stream` emits `event: <kind>` + `data: <json>`, ending with `verdict` then `done`.
+- **Phase 4 (Sargeant Air UI): DONE (placeholder art).**
+  - `backend/sargeant_air.py` serves the browser page at `/`; `backend/overlay.py` serves the compact, transparent companion page at `/overlay` (drag bar, hide/quit buttons, feature-detects `window.airlockDesktop`). Both consume the SSE stream and drive a character through idle/working/alert/verdict states.
+  - **Desktop companion** in `desktop/` (Electron): spawns the backend, floats `/overlay` as a frameless transparent always-on-top window, global hotkey `Cmd+Shift+A`, menu-bar tray. Run: `cd desktop && npm install && npm start`. (Not launch-tested from this headless shell; the backend side it loads is verified.)
+  - **Character art pipeline:** the human is drawing Sargeant Air in Procreate. Drop PNGs in `backend/static/air/` (`air-idle/working/alert/allow/flag/block.png`) and they load automatically via the `/assets` static mount, swapping by state; the placeholder SVG is the fallback until then. Spec in `backend/static/air/README.md`.
+- **Demo capability: DONE.** `backend/demo_samples.py` ships offline synthetic samples (flagship `chalk-themes@1.0.0`) run through the real pipeline with tarball+metadata served locally, so the companion shows a real BLOCK with no network. UI has demo chips. Fixed a latent bug: `fetch_tarball` is no longer cached (its value points at a per-run temp dir).
+- **Phase 5 (MCP): DONE, verified.** `backend/mcp_server.py` exposes `investigate_package(package, version, ecosystem)` as an MCP tool (FastMCP) so an AI coding agent calls Airlock before `npm install` and refuses to install on BLOCK. Optional `mcp` dep group. `GET /investigate` (JSON) now also runs the full behavioral path via `NoLLM` (was metadata-only without a key).
+- Test baseline: **131 passed** (`cd backend && uv run pytest -q`; MCP tests run only when `uv sync --group mcp` is installed).
 
-### What is next: Phase 4 — Sargeant Air UI
-Consume the `GET /investigate/stream` SSE feed in a browser page and narrate the investigation live with the "Sargeant Air" character (a sergeant/officer that reacts as tools run), ending on the verdict card. There is an open decision here: plain in-browser (HTML/CSS/JS, or a small framework) vs Godot for the character. The human wants to be asked which when we reach this. The SSE contract above is everything the UI needs; `dashboard.py` already has a dark-theme verdict card to build from.
+### What is left / next candidates
+- Package the Electron app into a signed `.app` (electron-builder); add "read the package under the cursor / clipboard on summon".
+- Drop in the real character art when the human hands it over (no code needed).
+- A recruiter-facing top-level `README.md` for the repo, and record the demo.
+- Optional: a second demo sample for a different vector (plaintext `curl | sh`, typosquat).
 
 ### Phase 2 progress detail
 - [x] Task 1 — `backend/signals/deobfuscate.py` + `tests/test_deobfuscate.py` (6 tests). Decodes base64 / `\xNN` hex escapes / plain hex / `String.fromCharCode`, bounded, printable-only, reports `reveals_remote_code` on the fetch+execute conjunction.
