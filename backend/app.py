@@ -6,17 +6,26 @@ the auto-generated docs at /docs. The live SSE trace (Step 7) and the polished
 dashboard (Step 8) come later; this is just a viewport onto what already works.
 """
 
+import asyncio
+import json
+
 from fastapi import FastAPI
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, StreamingResponse
 
 from agent.loop import investigate
 from agent.investigator import investigate_agentic
 from cache import Cache
 from config import CACHE_DIR
 from dashboard import INDEX_HTML
-from llm import get_llm
+from llm import NoLLM, get_llm
+from tracing import TraceEvent, TraceCollector
 
 app = FastAPI(title="Airlock", version="0.1.0")
+
+
+def _sse(kind: str, data: dict) -> str:
+    """Format one Server-Sent Event: an event type plus a JSON data line."""
+    return f"event: {kind}\ndata: {json.dumps(data)}\n\n"
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -46,3 +55,42 @@ async def investigate_endpoint(package: str, version: str, ecosystem: str = "npm
     else:
         verdict = await investigate(ecosystem, package, version, cache=cache)
     return verdict.to_dict()
+
+
+@app.get("/investigate/stream")
+async def investigate_stream(package: str, version: str, ecosystem: str = "npm"):
+    """Stream the investigation live as Server-Sent Events.
+
+    Each trace event (agent_thought, tool_started, tool_result, verdict) is
+    pushed to the client the instant it happens, so the UI can narrate the
+    investigation in real time. With an API key the agent narrates; without one
+    a no-op model still drives every mandatory signal, so the trace and the
+    deterministic verdict stream either way. The decision is still the rules'.
+    """
+    cache = Cache(CACHE_DIR)
+    llm = get_llm() or NoLLM()
+
+    async def event_source():
+        queue: asyncio.Queue = asyncio.Queue()
+        done = object()
+        collector = TraceCollector(on_emit=queue.put_nowait)
+
+        async def run():
+            try:
+                await investigate_agentic(ecosystem, package, version, llm=llm, cache=cache, collector=collector)
+            except Exception as exc:  # surface a failure to the client instead of hanging
+                collector.emit("error", message=str(exc))
+            finally:
+                queue.put_nowait(done)
+
+        task = asyncio.create_task(run())
+        while True:
+            event = await queue.get()
+            if event is done:
+                break
+            assert isinstance(event, TraceEvent)
+            yield _sse(event.kind, event.data)
+        await task  # let any unexpected exception propagate after the stream drains
+        yield _sse("done", {})
+
+    return StreamingResponse(event_source(), media_type="text/event-stream")

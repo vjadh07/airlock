@@ -43,6 +43,18 @@ class FakeLLM:
         return resp
 
 
+class NoLLM:
+    """A no-op client: never calls a tool, never narrates.
+
+    Used by the streaming path when no API key is set. The agent loop breaks on
+    the first turn, then runs all mandatory signals in the backfill, so the trace
+    and the deterministic verdict still stream to the UI without a real model.
+    """
+
+    async def decide(self, system: str, messages: list[dict], tools: list[dict]) -> LLMResponse:
+        return LLMResponse()
+
+
 def get_llm() -> Optional[LLMClient]:
     """The real Anthropic client if a key is set, else None (deterministic path)."""
     if os.environ.get("ANTHROPIC_API_KEY"):
