@@ -236,7 +236,7 @@ let es=null;
 // swaps pose by state; a missing pose falls back to idle, and if no art is
 // present at all the placeholder SVG stays.
 const art=$('art'), svgchar=$('svgchar');
-const POSES={ idle:'air-idle', working:'air-working', alert:'air-alert', ALLOW:'air-allow', FLAG:'air-flag', BLOCK:'air-block' };
+const POSES={ idle:'air-idle', working:'air-working', alert:'air-alert', ALLOW:'air-allow', FLAG:'air-alert', BLOCK:'air-block' };
 let artOk=false;
 art.addEventListener('load',()=>{ artOk=true; art.style.display='block'; svgchar.style.display='none'; });
 art.addEventListener('error',()=>{

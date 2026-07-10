@@ -77,7 +77,13 @@ AIR_HTML = """<!doctype html>
     background:var(--mood); transition:background .5s ease, opacity .5s ease;
   }
   .char { position:relative; width:180px; height:190px; z-index:1; }
-  .char svg { display:block; width:100%; height:100%; }
+  .char > svg, .char > .art { position:absolute; inset:0; width:100%; height:100%; }
+  .char svg { display:block; }
+  /* Character art from /assets/air. Hidden until it loads; the SVG is the
+     fallback. Same idle/work/shake motion applies whichever is showing. */
+  .art { display:none; object-fit:contain; transform-origin:50% 92%; animation:idle 3.4s ease-in-out infinite; }
+  .stage.working .art { animation:work 1.1s ease-in-out infinite; }
+  .stage.alert .art { animation:shake .5s ease-in-out infinite; }
   .bob { transform-origin:50% 90%; animation:idle 3.4s ease-in-out infinite; }
   .stage.working .bob { animation:work 1.1s ease-in-out infinite; }
   .stage.alert  .bob { animation:shake .5s ease-in-out infinite; }
@@ -168,7 +174,8 @@ AIR_HTML = """<!doctype html>
       <div class="officer">
         <div class="aura" id="aura"></div>
         <div class="char">
-          <svg viewBox="0 0 180 190" aria-label="Sargeant Air">
+          <img class="art" id="art" alt="Sargeant Air" />
+          <svg id="svgchar" viewBox="0 0 180 190" aria-label="Sargeant Air">
             <g class="bob">
               <!-- body -->
               <path d="M40 190 q50 -46 100 0 Z" fill="#20364e"/>
@@ -261,9 +268,23 @@ function setStage(cls){ stage.className = 'stage' + (cls ? ' '+cls : ''); }
 function say(t){ bubble.textContent = t; }
 function esc(s){ return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
+// Character art from /assets/air, SVG fallback. Poses: idle/working/alert and
+// the verdicts. FLAG reuses the alert art until a dedicated flag pose exists.
+const art=$('art'), svgchar=$('svgchar');
+const POSES={ idle:'air-idle', working:'air-working', alert:'air-alert', ALLOW:'air-allow', FLAG:'air-alert', BLOCK:'air-block' };
+let artOk=false;
+art.addEventListener('load',()=>{ artOk=true; art.style.display='block'; svgchar.style.display='none'; });
+art.addEventListener('error',()=>{
+  if(!artOk){ art.style.display='none'; svgchar.style.display='block'; }
+  else { const idle='/assets/air/air-idle.png'; if(art.dataset.cur!==idle){ art.dataset.cur=idle; art.src=idle; } }
+});
+function setPose(key){ const p=POSES[key]; if(!p) return; const src='/assets/air/'+p+'.png';
+  if(art.dataset.cur===src) return; art.dataset.cur=src; art.src=src; }
+setPose('idle');
+
 function reset(){
   steps.innerHTML=''; $('verdict').className='verdict';
-  setStage('working'); setMood('work');
+  setStage('working'); setMood('work'); setPose('working');
 }
 
 function addStep(name){
@@ -276,7 +297,7 @@ function finishStep(name, summary){
   const bad=BAD_HINTS.some(h=>String(summary).includes(h));
   li.classList.add('done'); if(bad) li.classList.add('bad');
   li.querySelector('.d').textContent = humanize(name, summary, bad);
-  if(bad){ setStage('alert'); setMood('alert'); say("Wait a second. "+dangerLine(name)); }
+  if(bad){ setStage('alert'); setMood('alert'); setPose('alert'); say("Wait a second. "+dangerLine(name)); }
 }
 function humanize(name, summary, bad){
   if(bad) return dangerLine(name);
@@ -292,7 +313,7 @@ function dangerLine(name){
 }
 
 function showVerdict(v){
-  setStage(''); setMood(v.decision);
+  setStage(''); setMood(v.decision); setPose(v.decision);
   const box=$('verdict'); box.className='verdict show v-'+v.decision;
   $('vbadge').textContent=v.decision;
   $('vmeta').innerHTML='<b>'+esc(v.package||'')+'</b> &middot; confidence <b>'+esc(v.confidence||'')+'</b> &middot; decided by <b>'+esc(v.decided_by||'rule')+'</b>';
@@ -311,7 +332,7 @@ function investigate(pkg, ver){
   const url='/investigate/stream?package='+encodeURIComponent(pkg)+'&version='+encodeURIComponent(ver);
   es=new EventSource(url);
   es.addEventListener('tool_started', e=>{ const d=JSON.parse(e.data);
-    if(stage.className.indexOf('alert')<0){ setStage('working'); setMood('work'); }
+    if(stage.className.indexOf('alert')<0){ setStage('working'); setMood('work'); setPose('working'); }
     if(LINES[d.name]) say(LINES[d.name]); addStep(d.name); });
   es.addEventListener('tool_result', e=>{ const d=JSON.parse(e.data); finishStep(d.name, d.summary); });
   es.addEventListener('agent_thought', e=>{ const d=JSON.parse(e.data); if(d.text) say(d.text); });
