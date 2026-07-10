@@ -17,6 +17,7 @@ from agent.investigator import investigate_agentic
 from cache import Cache
 from config import CACHE_DIR
 from llm import NoLLM, get_llm
+from overlay import OVERLAY_HTML
 from sargeant_air import AIR_HTML
 from tracing import TraceEvent, TraceCollector
 
@@ -32,6 +33,12 @@ def _sse(kind: str, data: dict) -> str:
 def index():
     """Sargeant Air: the live investigation UI, narrating over the SSE stream."""
     return AIR_HTML
+
+
+@app.get("/overlay", response_class=HTMLResponse)
+def overlay():
+    """The compact, transparent companion page the Electron overlay floats on top."""
+    return OVERLAY_HTML
 
 
 @app.get("/health")

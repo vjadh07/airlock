@@ -1,0 +1,12 @@
+{
+  "name": "sargeant-air",
+  "version": "0.1.0",
+  "description": "Sargeant Air: the Airlock desktop companion. Lives in your menu bar, summoned by a global hotkey, floats on top to vet an npm package before you install it.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^31.0.0"
+  }
+}
