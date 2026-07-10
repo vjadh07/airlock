@@ -160,8 +160,8 @@ AIR_HTML = """<!doctype html>
     <div class="chips">
       <span>try:</span>
       <button class="chip" data-p="left-pad" data-v="1.3.0">left-pad@1.3.0 (safe)</button>
-      <button class="chip" data-p="express" data-v="4.18.2">express@4.18.2</button>
-      <button class="chip" data-p="chalk-themes" data-v="1.0.0">chalk-themes@1.0.0 (malware demo)</button>
+      <button class="chip" data-p="fast-json-parse" data-v="2.0.1">fast-json-parse@2.0.1 (suspicious)</button>
+      <button class="chip" data-p="chalk-themes" data-v="1.0.0">chalk-themes@1.0.0 (malware)</button>
     </div>
 
     <div class="stage" id="stage">

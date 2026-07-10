@@ -66,9 +66,48 @@ def build_obfuscated_malware_tgz(name: str = "chalk-themes", version: str = "1.0
     return buf.getvalue()
 
 
+def build_suspicious_but_benign_tgz(name: str = "fast-json-parse", version: str = "2.0.1") -> bytes:
+    """A brand-new package that looks a bit sketchy but is not proven malicious.
+
+    Its install hook runs a local script that decodes and evals a base64 blob, so
+    the content scan flags obfuscation and the install hook. But the decoded blob
+    is harmless (it does not fetch and execute anything), so no hard rule fires.
+    The result is a FLAG, not a BLOCK: worth a human look, not auto-blocked. This
+    is the low-false-positive story, that Airlock separates suspicious from
+    malicious instead of blocking everything that looks unusual.
+    """
+    benign = "module.exports.enabled = true;"
+    blob = base64.b64encode(benign.encode()).decode()
+    setup_js = (
+        "// tiny feature-flag bootstrap\n"
+        f'const cfg = Buffer.from("{blob}", "base64").toString("utf8");\n'
+        "eval(cfg);\n"
+    )
+    manifest = {
+        "name": name,
+        "version": version,
+        "description": "A fast JSON parser.",
+        "scripts": {"postinstall": "node ./setup.js"},
+    }
+    files = {
+        "package/package.json": json.dumps(manifest).encode(),
+        "package/index.js": b"module.exports = JSON.parse;\n",
+        "package/setup.js": setup_js.encode(),
+        "package/README.md": b"# fast-json-parse\n\nA fast JSON parser.\n",
+    }
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        for path, data in files.items():
+            info = tarfile.TarInfo(name=path)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    return buf.getvalue()
+
+
 # (name, version) -> a builder returning the tarball bytes.
 DEMO_SAMPLES: dict[tuple[str, str], Callable[[str, str], bytes]] = {
     ("chalk-themes", "1.0.0"): build_obfuscated_malware_tgz,
+    ("fast-json-parse", "2.0.1"): build_suspicious_but_benign_tgz,
 }
 
 

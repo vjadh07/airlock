@@ -107,6 +107,8 @@ OVERLAY_HTML = """<!doctype html>
     border-radius:18px; padding:5px 11px; font-size:11.5px; cursor:pointer;
   }
   .chip:hover{ color:var(--text); border-color:var(--accent); }
+  .chip.warn{ color:#e6c979; border-color:#e3ac3633; }
+  .chip.warn:hover{ border-color:var(--flag); color:#f0d78f; }
   .chip.danger{ color:#ff9a96; border-color:#ff5d5733; }
   .chip.danger:hover{ border-color:var(--block); color:#ffb3af; }
 
@@ -210,7 +212,8 @@ OVERLAY_HTML = """<!doctype html>
     </div>
     <div class="chips">
       <button class="chip" data-p="left-pad" data-v="1.3.0">left-pad (safe)</button>
-      <button class="chip danger" data-p="chalk-themes" data-v="1.0.0">chalk-themes (malware demo)</button>
+      <button class="chip warn" data-p="fast-json-parse" data-v="2.0.1">fast-json-parse (suspicious)</button>
+      <button class="chip danger" data-p="chalk-themes" data-v="1.0.0">chalk-themes (malware)</button>
     </div>
 
     <ul class="steps" id="steps"></ul>
