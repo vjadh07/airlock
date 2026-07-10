@@ -63,7 +63,13 @@ OVERLAY_HTML = """<!doctype html>
     background:var(--mood); transition:background .5s ease; pointer-events:none;
   }
   .char{ position:relative; width:132px; height:132px; z-index:1; }
-  .char svg{ display:block; width:100%; height:100%; }
+  .char > svg, .char > .art{ position:absolute; inset:0; width:100%; height:100%; }
+  .char svg{ display:block; }
+  /* Character art (drops in from /assets/air). Hidden until it loads; the SVG is
+     the fallback. Same idle/work/shake motion applies whichever is showing. */
+  .art{ display:none; object-fit:contain; transform-origin:50% 92%; animation:idle 3.6s ease-in-out infinite; }
+  .working .art{ animation:work 1.05s ease-in-out infinite; }
+  .alert .art{ animation:shake .5s ease-in-out infinite; }
   .bob{ transform-origin:50% 92%; animation:idle 3.6s ease-in-out infinite; }
   .working .bob{ animation:work 1.05s ease-in-out infinite; }
   .alert .bob{ animation:shake .5s ease-in-out infinite; }
@@ -142,7 +148,8 @@ OVERLAY_HTML = """<!doctype html>
     <div class="hero" id="hero">
       <div class="aura" id="aura"></div>
       <div class="char">
-        <svg viewBox="0 0 132 132" aria-label="Sargeant Air">
+        <img class="art" id="art" alt="Sargeant Air" />
+        <svg id="svgchar" viewBox="0 0 132 132" aria-label="Sargeant Air">
           <defs>
             <linearGradient id="cap" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0" stop-color="#22344c"/><stop offset="1" stop-color="#152234"/>
@@ -222,6 +229,21 @@ const $=id=>document.getElementById(id);
 const hero=$('hero'), steps=$('steps'), bubble=$('bubble'), aura=$('aura'), go=$('go');
 let es=null;
 
+// Character art from /assets/air, with the SVG as the fallback. The art layer
+// swaps pose by state; a missing pose falls back to idle, and if no art is
+// present at all the placeholder SVG stays.
+const art=$('art'), svgchar=$('svgchar');
+const POSES={ idle:'air-idle', working:'air-working', alert:'air-alert', ALLOW:'air-allow', FLAG:'air-flag', BLOCK:'air-block' };
+let artOk=false;
+art.addEventListener('load',()=>{ artOk=true; art.style.display='block'; svgchar.style.display='none'; });
+art.addEventListener('error',()=>{
+  if(!artOk){ art.style.display='none'; svgchar.style.display='block'; }
+  else { const idle='/assets/air/air-idle.png'; if(art.dataset.cur!==idle){ art.dataset.cur=idle; art.src=idle; } }
+});
+function setPose(key){ const p=POSES[key]; if(!p) return; const src='/assets/air/'+p+'.png';
+  if(art.dataset.cur===src) return; art.dataset.cur=src; art.src=src; }
+setPose('idle');
+
 const MOOD={ idle:'#2b3a52', work:'#255a9c', alert:'#9c3a2a', ALLOW:'#1f7a44', FLAG:'#9c7420', BLOCK:'#9c2f2c' };
 const LINES={
   registry_metadata:"Let's see who published this and how old it is.",
@@ -243,7 +265,7 @@ function stage(c){ hero.className='hero'+(c?' '+c:''); }
 function say(t){ bubble.textContent=t; }
 function esc(s){ return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
-function reset(){ steps.innerHTML=''; $('verdict').className='verdict'; stage('working'); mood('work'); }
+function reset(){ steps.innerHTML=''; $('verdict').className='verdict'; stage('working'); mood('work'); setPose('working'); }
 function addStep(name){
   const li=document.createElement('li'); li.className='step'; li.id='s-'+name;
   li.innerHTML='<span class="dot"></span><div><div class="k">'+esc(NICE[name]||name)+'</div><div class="d">working...</div></div>';
@@ -261,10 +283,10 @@ function finishStep(name,summary){
   const bad=BAD.some(h=>String(summary).includes(h));
   li.classList.add('done'); if(bad) li.classList.add('bad');
   li.querySelector('.d').textContent = bad ? danger(name) : (String(summary).includes(': ')?String(summary).split(': ').slice(1).join(': '):String(summary));
-  if(bad){ stage('alert'); mood('alert'); say("Wait a second. "+danger(name)); }
+  if(bad){ stage('alert'); mood('alert'); setPose('alert'); say("Wait a second. "+danger(name)); }
 }
 function verdict(v){
-  stage(''); mood(v.decision);
+  stage(''); mood(v.decision); setPose(v.decision);
   const box=$('verdict'); box.className='verdict show';
   $('vbar').className='vbar v-'+v.decision;
   $('vbadge').textContent=v.decision;
@@ -281,7 +303,7 @@ function investigate(pkg,ver){
   go.disabled=true; reset(); say(LINES.registry_metadata);
   es=new EventSource('/investigate/stream?package='+encodeURIComponent(pkg)+'&version='+encodeURIComponent(ver));
   es.addEventListener('tool_started',e=>{ const d=JSON.parse(e.data);
-    if(hero.className.indexOf('alert')<0){ stage('working'); mood('work'); }
+    if(hero.className.indexOf('alert')<0){ stage('working'); mood('work'); setPose('working'); }
     if(LINES[d.name]) say(LINES[d.name]); addStep(d.name); });
   es.addEventListener('tool_result',e=>{ const d=JSON.parse(e.data); finishStep(d.name,d.summary); });
   es.addEventListener('agent_thought',e=>{ const d=JSON.parse(e.data); if(d.text) say(d.text); });

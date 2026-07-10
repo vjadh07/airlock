@@ -1,9 +1,9 @@
 """Airlock FastAPI app.
 
-Exposes a health check and a simple investigate endpoint that runs the loop and
-returns the current (stub) verdict, so the backend is visible from a browser via
-the auto-generated docs at /docs. The live SSE trace (Step 7) and the polished
-dashboard (Step 8) come later; this is just a viewport onto what already works.
+Serves the Sargeant Air UI (the browser page at / and the desktop overlay at
+/overlay), the JSON verdict endpoint, and the live SSE stream that both UIs read.
+The BLOCK / FLAG / ALLOW decision is always made by the rules layer, never the
+model.
 """
 
 import asyncio
@@ -11,17 +11,22 @@ import json
 
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 
 from agent.loop import investigate
 from agent.investigator import investigate_agentic
 from cache import Cache
-from config import CACHE_DIR
+from config import CACHE_DIR, STATIC_DIR
 from llm import NoLLM, get_llm
 from overlay import OVERLAY_HTML
 from sargeant_air import AIR_HTML
 from tracing import TraceEvent, TraceCollector
 
 app = FastAPI(title="Airlock", version="0.1.0")
+
+# Character art (Sargeant Air poses) and any other static assets. The directory
+# is under version control with a README, so this mount always resolves.
+app.mount("/assets", StaticFiles(directory=str(STATIC_DIR)), name="assets")
 
 
 def _sse(kind: str, data: dict) -> str:
