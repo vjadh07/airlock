@@ -21,9 +21,9 @@ def test_index_serves_the_viewport_page():
 
 
 def test_investigate_endpoint_returns_a_verdict(monkeypatch):
-    # The endpoint just exposes the existing loop over HTTP so a browser can see
-    # a real investigation. The loop is stubbed here so the test stays offline.
-    async def fake_investigate(ecosystem, package, version, cache=None):
+    # The endpoint exposes the agent investigation over HTTP so a browser can see
+    # a real verdict. The investigation is stubbed here so the test stays offline.
+    async def fake_investigate(ecosystem, package, version, llm=None, cache=None):
         from verdict import Verdict
 
         return Verdict(
@@ -34,11 +34,11 @@ def test_investigate_endpoint_returns_a_verdict(monkeypatch):
             confidence="low",
             evidence=[{"signal": "registry_metadata", "severity": "info",
                        "detail": "ok", "source": "npm_registry"}],
-            decided_by="stub",
+            decided_by="rule",
         )
 
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    monkeypatch.setattr("app.investigate", fake_investigate)
+    monkeypatch.setattr("app.investigate_agentic", fake_investigate)
 
     response = client.get("/investigate", params={"package": "left-pad", "version": "1.3.0"})
 
@@ -73,18 +73,19 @@ def test_investigate_stream_emits_sse_trace_and_verdict(httpx_mock, monkeypatch,
     assert "event: done" in body
 
 
-def test_investigate_uses_deterministic_path_without_api_key(monkeypatch):
-    # With no ANTHROPIC_API_KEY, the endpoint uses the deterministic loop, not
-    # the agent -- so it works (and stays offline) without a model.
+def test_investigate_works_offline_without_api_key(monkeypatch):
+    # With no ANTHROPIC_API_KEY the endpoint uses a no-op model (NoLLM) so it
+    # still runs and returns a rules-decided verdict, fully offline.
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
 
-    async def fake_investigate(ecosystem, package, version, cache=None):
+    async def fake_investigate(ecosystem, package, version, llm=None, cache=None):
         from verdict import Verdict
 
+        assert llm is not None  # NoLLM was supplied, not None
         return Verdict(package=package, version=version, ecosystem=ecosystem,
                        decision="ALLOW", confidence="high", evidence=[], decided_by="rule")
 
-    monkeypatch.setattr("app.investigate", fake_investigate)
+    monkeypatch.setattr("app.investigate_agentic", fake_investigate)
 
     r = client.get("/investigate", params={"package": "left-pad", "version": "1.3.0"})
     assert r.status_code == 200

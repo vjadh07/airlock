@@ -13,7 +13,6 @@ from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from agent.loop import investigate
 from agent.investigator import investigate_agentic
 from cache import Cache
 from config import CACHE_DIR, STATIC_DIR
@@ -55,17 +54,14 @@ def health():
 async def investigate_endpoint(package: str, version: str, ecosystem: str = "npm"):
     """Investigate one package and return its verdict as JSON.
 
-    Try it interactively at /docs. When an Anthropic key is configured, the agent
-    investigates (choosing which tools to run and how deep to dig); otherwise the
-    deterministic loop runs. Either way the BLOCK/ALLOW/FLAG decision is made by
-    the rules layer, never the model.
+    Try it interactively at /docs. When an Anthropic key is configured the real
+    agent drives the investigation; otherwise a no-op model does, so the same
+    mandatory signals (including the behavioral chain) still run. Either way the
+    BLOCK/FLAG/ALLOW decision is made by the rules layer, never the model.
     """
     cache = Cache(CACHE_DIR)
-    llm = get_llm()
-    if llm is not None:
-        verdict = await investigate_agentic(ecosystem, package, version, llm=llm, cache=cache)
-    else:
-        verdict = await investigate(ecosystem, package, version, cache=cache)
+    llm = get_llm() or NoLLM()
+    verdict = await investigate_agentic(ecosystem, package, version, llm=llm, cache=cache)
     return verdict.to_dict()
 
 

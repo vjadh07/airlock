@@ -20,6 +20,11 @@ dev = [
 llm = [
     "anthropic>=0.40",
 ]
+# The MCP server that exposes Airlock as a tool for AI coding agents. Install
+# with `uv sync --group mcp`. Tests import it only if it is installed.
+mcp = [
+    "mcp>=1.2",
+]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
