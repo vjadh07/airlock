@@ -87,14 +87,17 @@ PYTHONPATH=/Users/virajjadhav/airlock/backend python scratchpad/demo_agent.py
 - Scoring only reads a signal's `value` when `error is None and isinstance(value, dict)`. Otherwise it treats it as missing and degrades gracefully.
 - Stable signal names used by scoring: `registry_metadata`, `downloads`, `osv_advisories`, `typosquat`, `repo_metadata`, `scorecard`, `tarball`, `install_scripts`, `scan_contents`, and (Phase 2) `deobfuscate`.
 
-## Current state (2026-07-09, Phase 2 complete)
+## Current state (2026-07-09, Phase 3 complete)
 
 - **Phase 1 (agent brain) is DONE and committed on `main`.** The ReAct loop works with `FakeLLM` offline and `AnthropicLLM` when a key is set.
-- Behavioral chain is wired into the agent: `fetch_tarball -> install_scripts -> scan_contents` all run inside `investigate_agentic`. The deterministic `agent/loop.py` path does metadata only.
-- **Phase 2 is DONE.** Tasks 1-4 are implemented and committed on `main`. Full plan: `docs/superpowers/plans/2026-07-09-airlock-phase2-deobfuscate.md`.
-- Task 4 commit: `0fb4cef Prove the zero-day catch end to end: obfuscated postinstall -> deterministic BLOCK`.
-- The fixture, end-to-end BLOCK assertion, and fully offline `scratchpad/demo_zeroday.py` are complete. This shell lacks `uv` and the project dependencies, so the full pytest suite and demo still need to be run in the configured development environment.
+- Behavioral chain is wired into the agent: `fetch_tarball -> install_scripts -> scan_contents -> deobfuscate` all run inside `investigate_agentic`. The deterministic `agent/loop.py` path does metadata only.
+- **Phase 2 is DONE** (Codex did Task 4, verified green + demo runs). Full plan: `docs/superpowers/plans/2026-07-09-airlock-phase2-deobfuscate.md`.
+- **Phase 3 (SSE streaming) is DONE and verified live.** `TraceCollector` now takes an `on_emit` callback (`backend/tracing.py`). `NoLLM` added to `llm.py` (a no-op client so the stream still runs every mandatory signal without an API key). New endpoint `GET /investigate/stream` in `app.py` streams each trace event as Server-Sent Events (`event: <kind>` + `data: <json>`), ending with `event: verdict` then `event: done`. Verified against a live uvicorn server on real npm data (left-pad -> ALLOW, full tool trace streamed). Commits `2722e08`, `517b2a3`.
+- Test baseline: **124 passed** (`cd backend && uv run pytest -q`).
 - One unrelated unstaged change remains: `M backend/uv.lock` (harmless).
+
+### What is next: Phase 4 — Sargeant Air UI
+Consume the `GET /investigate/stream` SSE feed in a browser page and narrate the investigation live with the "Sargeant Air" character (a sergeant/officer that reacts as tools run), ending on the verdict card. There is an open decision here: plain in-browser (HTML/CSS/JS, or a small framework) vs Godot for the character. The human wants to be asked which when we reach this. The SSE contract above is everything the UI needs; `dashboard.py` already has a dark-theme verdict card to build from.
 
 ### Phase 2 progress detail
 - [x] Task 1 — `backend/signals/deobfuscate.py` + `tests/test_deobfuscate.py` (6 tests). Decodes base64 / `\xNN` hex escapes / plain hex / `String.fromCharCode`, bounded, printable-only, reports `reveals_remote_code` on the fetch+execute conjunction.
